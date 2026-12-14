@@ -207,9 +207,13 @@ export function splitScript(script, {
         current += piece.value;
         continue;
       }
-      // 标记：结束当前段，内容作为下一段的前缀
-      push(`${prefix}${current}`);
-      current = '';
+      // 标记：结束当前段，内容作为下一段的前缀。
+      // 没有正文时不要把上一个标记单独推成一条——那会多发一条只有表情的消息。
+      if (current) {
+        push(`${prefix}${current}`);
+        current = '';
+        prefix = '';
+      }
       markers.push(piece.value);
       let injected = '';
       try {
@@ -217,7 +221,7 @@ export function splitScript(script, {
       } catch {
         injected = '';
       }
-      prefix = injected;
+      prefix = `${prefix}${injected}`; // 连续标记合并到下一段开头，而不是各发一条
     }
 
     if (current.trim() !== '') {
@@ -260,7 +264,9 @@ export function splitScript(script, {
  * 把内部名换成微信名，再调这里兜底。单跑本函数验证 `[笑哭了]` 得到的是
  * 「原样保留」，看着像别名没生效——那是只跑了一半，不是 bug（2026-11-14 演示翻车）。
  */
-const BRACKET_RE = /\[([^[\]\\n（）()]{1,12})\]/g;
+// 排除集里必须是「真的换行」：写成 \\n 就变成「反斜杠或字母 n」，
+// 结果带 n 的词（[note]、[nice]）全被漏掉，换行反倒能穿进去（1.9.0 修正）。
+const BRACKET_RE = /\[([^[\]\n（）()]{1,12})\]/g;
 
 export function bracketToParen(text, isWeChatEmoji = () => false) {
   const value = String(text ?? '');

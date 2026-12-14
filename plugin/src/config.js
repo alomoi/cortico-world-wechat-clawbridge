@@ -41,8 +41,8 @@ export const DEFAULTS = Object.freeze({
    * 这里提前收手，改成一条长消息、用换行分行，至少整段话能落地。
    */
   splitStopAt: 6,
-  /** 多条消息之间的间隔（毫秒），0 表示不留间隔。 */
-  segmentDelayMs: 600,
+  /** 多条消息之间的间隔（**秒**），0 表示不留间隔。1.9.3 起统一用秒。 */
+  segmentDelaySec: 2,
   /** 是否把【表情】替换成微信 emoji；关掉后只当分段符。 */
   emojiReplace: true,
   /** 用户自定义映射：{ "翻白眼": "🙄" }，只能写在 config.json 里。 */
@@ -63,7 +63,7 @@ export const DEFAULTS = Object.freeze({
   /** 图片 mid_size 取值：cipher（密文长度，官方注释口径）或 plain（明文字节数）。 */
   midSizeMode: 'cipher',
   /** 除数据目录外，允许读取图片的额外根目录（只能写在 config.json 里）。 */
-  imageRoots: [],
+  imageRoots: '',
   /** 收到消息后是否在微信侧显示「对方正在输入」。 */
   typingIndicator: true,
   /** 送模型的图片长边上限（像素）；0 表示不降采样。 */
@@ -72,14 +72,10 @@ export const DEFAULTS = Object.freeze({
   mediaQuality: 82,
   /** 图片与媒体凭证保留天数；0 表示不清理。 */
   mediaRetentionDays: 7,
-  /**
-   * 收发文件总开关，默认关闭。
-   *
-   * 关着时：入站文件只给 `[文件 名字]` 占位（不下载、不给路径），
-   * `clawbridge_send` 的 `files` 参数一律拒绝。
-   * 收下的文件落 `blobs`，按 `mediaRetentionDays` 一起清理。
-   */
-  fileTransfer: false,
+  /** 收文件（对方发来的文件/视频）：默认打开，落 blobs 按保留天数清理。 */
+  fileReceive: true,
+  /** 发文件（桌宠把自己 workspace 里的文件发出去）：默认关闭。 */
+  fileSend: false,
   /** 单次最多发几个文件。 */
   maxFiles: 2,
   /**
@@ -127,6 +123,10 @@ const ZH = {
     proxyUrlDesc: 'proxy 模式使用；例如 http://127.0.0.1:7890，只支持 HTTP/HTTPS 代理。修改后需重启。',
     forceIpv4: '优先 IPv4',
     forceIpv4Desc: 'direct/proxy 模式下强制 IPv4；连接超时且系统 IPv6 路由不可用时打开。修改后需重启。',
+    midSizeMode: '图片大小口径',
+    midSizeModeDesc: 'cipher = 按密文长度（官方注释口径）；plain = 按明文字节数。只有老服务端对不上时才需要改。修改后需重启。',
+    imageRoots: '额外图片目录',
+    imageRootsDesc: '逗号分隔的绝对路径。它是「额外允许读图的地方」——桌宠发图时可以从这里拿，不是收到图片的保存位置（收到的都在 <数据目录>/clawbot/blobs）。为空表示只认数据目录与桌宠工作区。修改后需重启。',
     mediaAttach: '图片送入模型',
     mediaAttachDesc: '把收到的图片作为附件交给模型。当前模型不支持视觉时会自动降级为只给本地路径。修改后需重启。',
     mediaDownload: '下载图片',
@@ -137,8 +137,6 @@ const ZH = {
     maxSegmentsDesc: '一条回复最多拆成几条微信消息（默认 3，上限 10）。超出的部分不单独发，而是并进最后一条、用换行分行。实测微信每条会话只给 10 条发信额度（官方文档没写，是本插件撞出来的），拆得越多越容易撞墙，所以不建议调大。修改后需重启。',
     splitStopAt: '聊到第几条就不再拆',
     splitStopAtDesc: '本轮已经发出这么多条之后，后面的回复整段合成一条（用换行分行）。默认 6 —— 微信实测每个会话最多 10 条 message，临近上限还硬拆会出现「前几条到了、后面全部发送失败」。填 10 等于几乎不启用这个兜底；填 3 则聊到第 4 条起就整段合一。修改后需重启。',
-    segmentDelayMs: '消息间隔（毫秒）',
-    segmentDelayMsDesc: '多条消息之间的发送间隔，默认 600，会带 ±30% 抖动；填 0 表示不等待。修改后需重启。',
     emojiReplace: '表情替换成 emoji',
     emojiReplaceDesc: '把【shy】这类表情标记换成 😳 这样的微信 emoji；动作标记始终只当分段符。关掉后所有标记都只分段。修改后需重启。',
     emojiAliases: '表情别名（只读）',
@@ -153,8 +151,6 @@ const ZH = {
     mediaQualityDesc: '缩放后 JPEG 的质量，默认 82。数值越大越清晰也越大。修改后需重启。',
     mediaRetentionDays: '图片保留天数',
     mediaRetentionDaysDesc: '启动时删除超过这个天数的图片与媒体凭证（blobs 和 media 目录），默认 7；填 0 不清理。修改后需重启。',
-    fileTransfer: '收发文件',
-    fileTransferDesc: '打开后才能收发文件。收到的文件落在 <数据目录>/clawbot/blobs，按上面的图片保留天数清理；桌宠只能发自己 workspace 里的文件。默认关闭。修改后需重启。',
     maxFiles: '单次最多几个文件',
     maxFilesDesc: '一次回复里最多附带几个文件，默认 2，上限 4。文件在文字与图片之后按顺序发出。修改后需重启。',
     maxFileMb: '单件文件/视频上限（MB）',
@@ -196,6 +192,10 @@ const EN = {
     proxyUrlDesc: 'Used by proxy mode, e.g. http://127.0.0.1:7890. HTTP/HTTPS proxies only. Restart after changing.',
     forceIpv4: 'Prefer IPv4',
     forceIpv4Desc: 'Force IPv4 in direct/proxy mode; turn on when connections time out and the system IPv6 route is broken. Restart after changing.',
+    midSizeMode: 'Image size field',
+    midSizeModeDesc: 'cipher = ciphertext length (official note); plain = plaintext bytes. Change only if an old server disagrees. Restart after changing.',
+    imageRoots: 'Extra image roots',
+    imageRootsDesc: 'Comma-separated absolute paths the pet may read images from when sending. It is not where received images are stored (those live in <dataDir>/clawbot/blobs). Empty means the data dir and the pet workspace only. Restart after changing.',
     mediaAttach: 'Attach images to the model',
     mediaAttachDesc: 'Pass received images to the model as attachments. Falls back to the local path when the active model has no vision support. Restart after changing.',
     mediaDownload: 'Download images',
@@ -206,8 +206,6 @@ const EN = {
     maxSegmentsDesc: 'How many WeChat messages one reply may split into (default 3, max 10). Anything beyond that is merged into the last message, separated by a line break. Measured on real accounts: each conversation allows only 10 messages before the API refuses (undocumented), so larger values hit the wall sooner. Restart after changing.',
     splitStopAt: 'Stop splitting after N messages',
     splitStopAtDesc: 'Once this many messages have gone out in the current conversation, later replies are sent as a single message with line breaks. Default 6: WeChat allows only 10 messages per conversation (measured, undocumented), and splitting near the limit means "first few arrive, the rest fail". 10 effectively disables the fallback; 3 merges everything from the fourth message on. Restart after changing.',
-    segmentDelayMs: 'Delay between messages (ms)',
-    segmentDelayMsDesc: 'Gap between consecutive messages, default 600 with ±30% jitter; 0 sends immediately. Restart after changing.',
     emojiReplace: 'Turn expressions into emoji',
     emojiReplaceDesc: 'Replace expression markers like 【shy】 with WeChat emoji such as 😳. Motion markers always act as plain separators. When off, every marker only splits. Restart after changing.',
     emojiAliases: 'Emoji aliases (read-only)',
@@ -222,8 +220,6 @@ const EN = {
     mediaQualityDesc: 'JPEG quality after downscaling, default 82. Higher is sharper and larger. Restart after changing.',
     mediaRetentionDays: 'Keep images for (days)',
     mediaRetentionDaysDesc: 'On startup, delete images and media credentials older than this (blobs and media folders). Default 7; 0 disables. Restart after changing.',
-    fileTransfer: 'File transfer',
-    fileTransferDesc: 'Turn on to send and receive files. Received files land in <dataDir>/clawbot/blobs and are cleaned up with the image retention setting above; she may only send files from her own workspace. Off by default. Restart after changing.',
     maxFiles: 'Max files per reply',
     maxFilesDesc: 'How many files one reply may attach, default 2, max 4. Files go out after the text and images, in order. Restart after changing.',
     maxFileMb: 'Max size per file/video (MB)',
@@ -241,7 +237,10 @@ export function text(language = 'zh') {
 export function configGroup(language = 'zh') {
   const t = text(language).config;
   const K = `worlds.${ID}`;
-  return {
+  // 1.9.0：用户向设置已搬到插件自己的面板（settings.json），
+  // 宿主配置卡片只留「启用」这一个装配层开关——插件被停用时，也只有它能开回来。
+  // DEFAULTS 仍保留全部键：首次迁移从这里取用户旧值，运行时也拿它兜底。
+  const group = {
     id: `world:${ID}`,
     owner: `world:${ID}`,
     schema: {
@@ -274,6 +273,19 @@ export function configGroup(language = 'zh') {
           description: t.forceIpv4Desc,
           'x-hot': false,
         },
+        [`${K}.midSizeMode`]: {
+          type: 'string',
+          title: t.midSizeMode,
+          description: t.midSizeModeDesc,
+          enum: ['cipher', 'plain'],
+          'x-hot': false,
+        },
+        [`${K}.imageRoots`]: {
+          type: 'string',
+          title: t.imageRoots,
+          description: t.imageRootsDesc,
+          'x-hot': false,
+        },
         [`${K}.mediaAttach`]: {
           type: 'boolean',
           title: t.mediaAttach,
@@ -302,12 +314,6 @@ export function configGroup(language = 'zh') {
           type: 'integer',
           title: t.splitStopAt,
           description: t.splitStopAtDesc,
-          'x-hot': false,
-        },
-        [`${K}.segmentDelayMs`]: {
-          type: 'integer',
-          title: t.segmentDelayMs,
-          description: t.segmentDelayMsDesc,
           'x-hot': false,
         },
         [`${K}.emojiReplace`]: {
@@ -363,12 +369,6 @@ export function configGroup(language = 'zh') {
           description: t.mediaRetentionDaysDesc,
           'x-hot': false,
         },
-        [`${K}.fileTransfer`]: {
-          type: 'boolean',
-          title: t.fileTransfer,
-          description: t.fileTransferDesc,
-          'x-hot': false,
-        },
         [`${K}.maxFiles`]: {
           type: 'integer',
           title: t.maxFiles,
@@ -384,4 +384,17 @@ export function configGroup(language = 'zh') {
       },
     },
   };
+  // 用户向设置归面板管；这里只留装配开关与罕用的排障项（不常用，放配置页刚好）。
+  const keep = new Set([
+    `${K}.enabled`,
+    `${K}.networkMode`,
+    `${K}.proxyUrl`,
+    `${K}.forceIpv4`,
+    `${K}.midSizeMode`,
+    `${K}.imageRoots`,
+  ]);
+  for (const key of Object.keys(group.schema.properties)) {
+    if (!keep.has(key)) delete group.schema.properties[key];
+  }
+  return group;
 }

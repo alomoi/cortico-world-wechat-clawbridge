@@ -6,7 +6,7 @@
  *   2. **只删我们按命名规则生成的文件**（`onlyOwn`）。用户往 blobs 里塞的收藏、
  *      或者别的程序放的文件，一律跳过并在日志里写明跳过了几个。
  */
-import { readdir, stat, unlink } from 'node:fs/promises';
+import { lstat, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -24,7 +24,9 @@ export function isBridgeFile(name) {
   if (!value) return false;
   if (/^\d{8}-\d{6}-/.test(value)) return true;
   if (/^\d{13}-[0-9a-f]{8}\.[0-9a-z]+$/i.test(value)) return true;
-  if (/^[0-9A-Za-z_.-]+-\d+\.json$/.test(value)) return true;
+  // 凭证是「清洗过的消息 id + 序号」，消息 id 一定是长数字串：
+  // 以前写成 `^[0-9A-Za-z_.-]+-\d+\.json$`，`notes-2.json` 这种用户文件也会被当凭证删掉。
+  if (/^\d{10,}-\d+\.json$/.test(value)) return true;
   return false;
 }
 
@@ -68,12 +70,12 @@ export async function cleanOldFiles(dir, { days = 7, now = Date.now(), onlyOwn =
     let info;
     try {
       // lstat 语义：软链本身按「非普通文件」处理，不会被跟着删到目标
-      info = await stat(path);
+      info = await lstat(path);
     } catch {
       failed += 1;
       continue;
     }
-    if (!info.isFile()) {
+    if (!info.isFile() || info.isSymbolicLink()) {
       kept += 1;
       continue;
     }

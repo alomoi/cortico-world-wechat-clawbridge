@@ -1,8 +1,8 @@
 {
   "name": "cortico-world-wechat-clawbridge",
-  "version": "1.8.2",
+  "version": "1.9.3",
   "type": "module",
-  "description": "把微信 ClawBot 接到 Coopanion 桌宠：收发消息、收图片、发表情包、显示正在输入。",
+  "description": "把微信接到桌宠身上：在微信里和它聊天，它能\"听\"语音、能看图片、能发表情包、能收发文件。",
   "license": "MIT",
   "author": {
     "name": "大肥鱼 (BigFatFish)"
@@ -67,15 +67,16 @@
       "im"
     ],
     "webUiClient": "src/webui/client.js",
+    "webUiStyle": "src/webui/style.css",
     "describe": "describe.json",
     "locales": {
       "zh": {
         "displayName": "微信 ClawBridge",
-        "description": "把微信接到桌宠身上：在微信里和 ta 聊天，ta 能看图片、发表情包、显示正在输入。"
+        "description": "让桌宠住进微信：手机里随叫随到——它能看、能\"听\"、能发表情、能收发文件，也知道你在回哪一句。\n\n- **真看见图片**：下载 → 解密 → 降采样到 768 长边再送模型（图片 token 约省 65%），原图留在本地，随时能再取。\n- **会\"听\"语音**：直接用微信自带的转写结果，不额外跑一遍识别。\n- **像人一样说话**：一行一条，条间带节奏（默认 2 秒，按字数拉长、±30% 随机抖动），首条单独留 0.4 秒反应时间；「正在输入」从头亮到最后一条。\n- **发图有三种来源**：你上一轮发的图（上下文句柄）、它工作区里的图片（只放行工作区与表情素材目录，别处一律拒绝）、`sticker:名字` 表情包。\n- **引用能还原文**：微信只给消息 id、不给原文，插件在本机记一份（面板里可关），所以 ta 知道你回的是哪一句。\n- **附件等你把话说完**：只收到图片/文件时先压 15 秒，等你配的那句话一起投递，少唤醒一次模型；文字一到立刻放行。\n- **文件能读也能发回**：收到的文件/视频搬进桌宠自己的工作区，路径直接能打开，也能原路发回去。\n- **省 token**：事件瘦身 81%~96%，媒体凭证一律不进上下文。\n\n六个设置页（微信绑定 / 消息发送 / 附件处理 / 微信表情 / 自动表情包 / 收到的图片），保存后即时生效。只在需要时联网，只写自己的数据目录。"
       },
       "en": {
         "displayName": "WeChat ClawBridge",
-        "description": "Chat with your desktop pet on WeChat: it sees your photos, sends stickers, and shows a typing indicator."
+        "description": "Put your desktop pet on WeChat: chat with it from your phone — it hears your voice notes, sees your photos, sends stickers, and swaps files.\n\n- **Actually sees images**: download → decrypt → downscale to a 768px long edge before the model (≈65% fewer image tokens); the original stays on disk. \n- **Hears voice notes**: uses WeChat's own transcription, no extra ASR pass.\n- **Talks like a person**: one line = one bubble, with pacing between bubbles (2s default, scaled by length, ±30% jitter) and a separate 0.4s \"reaction\" pause before the first; the typing indicator stays on until the last bubble.\n- **Three ways to send a picture**: the image you sent last turn (context handle), an image inside the pet's own workspace (only the workspace and the sticker folder are allowed; everything else is refused), or `sticker:name`.\n- **Quotes are restored**: WeChat sends only a message id, never the text — the plugin keeps a local index (can be turned off) so the pet knows which line you replied to.\n- **Attachments wait for your sentence**: an image/file alone is held for 15s so your follow-up text arrives together, saving a model wake-up; text releases it immediately.\n- **Files are readable and sendable back**: received files/videos move into the pet's own workspace, ready to open and to send back.\n- **Cheap on tokens**: events slimmed by 81–96%; media credentials never enter the context.\n\nSix settings tabs, saved and applied instantly. No telemetry; it only writes its own data directory."
       }
     },
     "icon": "icon.png"

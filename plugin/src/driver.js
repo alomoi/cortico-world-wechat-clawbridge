@@ -23,12 +23,21 @@ import { createSeenSet, messageKeyOf } from './seen.js';
 const msgOf = (err) => (err instanceof Error ? err.message : String(err));
 
 /** 「正在输入」的续发间隔（微信侧会过期，需要周期性重发）。 */
-const TYPING_REFRESH_MS = 4000;
+const TYPING_REFRESH_MS = 2000;
+/** 发完一条消息后，隔这么久再补「正在输入」——立刻补会和消息投递撞在一起，微信有时不认。 */
+const TYPING_NUDGE_DELAY_MS = 400;
 /**
  * 兜底上限：正常路径由「发送消息」或 `onTurnEnded()` 取消，
  * 这里是防止两者都没触发时一直显示输入中。
  */
 const TYPING_MAX_MS = 60_000;
+/**
+ * typing ticket 的缓存寿命。
+ *
+ * 票据是**有时效**的：缓存到死会出现「缓存的那张过期了，之后每次发都失败」——
+ * 表现就是「正在输入」一直不显示，重启或重建驱动才恢复（2026-12-13 实测）。
+ */
+const TYPING_TICKET_TTL_MS = 5 * 60_000;
 
 /**
  * 收到 `-14` 时的账号会话暂停时长。
@@ -60,11 +69,12 @@ export class ILinkDriver {
   #stopped = true;
   #loop = null;
   #abort = null;
-  #wake = null;
+  /** 各个正在睡的 #sleep 的唤醒函数（可以有多个同时睡） */
+  #wakes = new Set();
   #pollTimeoutMs;
   /** 收到 -14 后暂停多久再继续（可注入，方便测试） */
   #sessionPauseMs;
-  /** user → typing ticket */
+  /** user → { ticket, at }（带时间戳，过期要重取） */
   #typingTickets = new Map();
   /** 入站消息去重（有上限的 FIFO） */
   #seen = createSeenSet(500);
@@ -125,8 +135,8 @@ export class ILinkDriver {
   async stop() {
     this.#stopped = true;
     this.#clearTyping();
-    this.#wake?.();
-    this.#wake = null;
+    for (const wake of [...this.#wakes]) wake();
+    this.#wakes.clear();
     this.#abort?.abort();
     const loop = this.#loop;
     this.#loop = null;
@@ -276,10 +286,11 @@ export class ILinkDriver {
     return result;
   }
 
-  /** 取（并缓存）typing ticket。 */
-  async #typingTicket(to, contextToken) {
+  /** 取（并缓存）typing ticket；`fresh` 表示丢掉缓存重取一张。 */
+  async #typingTicket(to, contextToken, { fresh = false } = {}) {
     const cached = this.#typingTickets.get(to);
-    if (cached) return cached;
+    if (fresh) this.#typingTickets.delete(to);
+    else if (cached && Date.now() - cached.at < TYPING_TICKET_TTL_MS) return cached.ticket;
     const cfg = await getConfig({
       baseUrl: this.#auth.baseUrl,
       token: this.#auth.token,
@@ -289,7 +300,7 @@ export class ILinkDriver {
       dispatcher: this.#dispatcher,
     });
     const ticket = String(cfg?.typing_ticket ?? '');
-    if (ticket) this.#typingTickets.set(to, ticket);
+    if (ticket) this.#typingTickets.set(to, { ticket, at: Date.now() });
     return ticket;
   }
 
@@ -301,20 +312,30 @@ export class ILinkDriver {
 
     const state = { timer: null, expire: null, contextToken: String(contextToken ?? '') };
     this.#typing.set(user, state);
+    const attempt = async (fresh) => {
+      const ticket = await this.#typingTicket(user, contextToken, { fresh });
+      await sendTyping({
+        baseUrl: this.#auth.baseUrl,
+        token: this.#auth.token,
+        to: user,
+        typingTicket: ticket,
+        status: TYPING_STATUS.TYPING,
+        fetchImpl: this.#fetchImpl,
+        dispatcher: this.#dispatcher,
+      });
+    };
     const ping = async () => {
       try {
-        const ticket = await this.#typingTicket(user, contextToken);
-        await sendTyping({
-          baseUrl: this.#auth.baseUrl,
-          token: this.#auth.token,
-          to: user,
-          typingTicket: ticket,
-          status: TYPING_STATUS.TYPING,
-          fetchImpl: this.#fetchImpl,
-          dispatcher: this.#dispatcher,
-        });
+        await attempt(false);
       } catch (err) {
-        this.#log?.debug?.('clawbridge: typing 发送失败', { error: msgOf(err) });
+        // 多半是票据过期：换一张重试；还不行就把状态清掉，让下条消息从头再来
+        // （否则状态卡在 map 里，之后每条消息都被 `#typing.has(user)` 挡掉）。
+        try {
+          await attempt(true);
+        } catch (err2) {
+          this.#log?.debug?.('clawbridge: typing 发送失败', { error: msgOf(err2) });
+          await this.stopTyping(user).catch(() => {});
+        }
       }
     };
     await ping();
@@ -322,6 +343,36 @@ export class ILinkDriver {
     state.timer.unref?.();
     state.expire = setTimeout(() => { void this.stopTyping(user); }, TYPING_MAX_MS);
     state.expire.unref?.();
+  }
+
+  /**
+   * 立刻补发一次「正在输入」。
+   *
+   * 微信那边**收到我们发出的消息就会把状态清掉**，续发间隔（4 秒）比条间间隔（2 秒）长，
+   * 于是第二、三条之前基本看不到提示。发完一条补一次，条间才连得上。
+   */
+  async nudgeTyping(to, { delayMs = TYPING_NUDGE_DELAY_MS } = {}) {
+    const user = String(to ?? '');
+    const state = this.#typing.get(user);
+    if (!state || !this.running || !this.#auth?.token) return;
+    const wait = Math.max(0, Math.min(TYPING_NUDGE_DELAY_MS, Number(delayMs) || 0));
+    if (wait > 0) await this.#sleep(wait);
+    if (!this.#typing.has(user)) return;
+    try {
+      const ticket = await this.#typingTicket(user, state.contextToken);
+      await sendTyping({
+        baseUrl: this.#auth.baseUrl,
+        token: this.#auth.token,
+        to: user,
+        typingTicket: ticket,
+        status: TYPING_STATUS.TYPING,
+        fetchImpl: this.#fetchImpl,
+        dispatcher: this.#dispatcher,
+      });
+    } catch (err) {
+      // 补发失败不值得刷日志：真出问题会由下一次 4 秒续发暴露
+      this.#log?.debug?.('clawbridge: typing 发送失败', { error: msgOf(err) });
+    }
   }
 
   /** 取消「正在输入」。 */
@@ -338,7 +389,7 @@ export class ILinkDriver {
     if (!this.#auth?.token) return;
 
     // 取消也要带 ticket；没有就现取一次
-    let ticket = this.#typingTickets.get(user) ?? '';
+    let ticket = this.#typingTickets.get(user)?.ticket ?? '';
     if (!ticket) {
       try {
         ticket = await this.#typingTicket(user, state.contextToken);
@@ -446,6 +497,8 @@ export class ILinkDriver {
           this.#pollTimeoutMs = Math.min(Math.max(suggested, 5000), 60000);
         }
 
+        // 超时/取消不是「连上了」：别点灯，也别把 connected 置真
+        if (response?.timedOut) continue;
         backoff = this.#reconnectBaseMs;
         this.connected = true;
         this.#emit({ connected: true });
@@ -482,17 +535,24 @@ export class ILinkDriver {
     }
   }
 
+  /**
+   * 睡一会儿，可被 stop() 提前唤醒。
+   *
+   * 以前只有一个 `#wake` 槽：主循环在退避/暂停里睡时，`nudgeTyping` 的 400ms 睡眠
+   * 会把槽顶掉，于是 stop() 唤不醒主循环，最久要等满一个暂停周期（1 小时）。
+   */
   #sleep(ms) {
     return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.#wake = null;
-        resolve();
-      }, ms);
-      this.#wake = () => {
+      const wake = () => {
         clearTimeout(timer);
-        this.#wake = null;
+        this.#wakes.delete(wake);
         resolve();
       };
+      const timer = setTimeout(() => {
+        this.#wakes.delete(wake);
+        resolve();
+      }, ms);
+      this.#wakes.add(wake);
     });
   }
 

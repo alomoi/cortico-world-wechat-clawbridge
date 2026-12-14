@@ -39,6 +39,69 @@ const MAGIC = [
 
 const mediaError = (code, message, cause) => Object.assign(new Error(message), { code, ...(cause ? { cause } : {}) });
 
+/** fetch 层错误里真正有用的码（undici 把它放在 cause 里）。 */
+function causeCode(err) {
+  return String(err?.cause?.code ?? err?.code ?? '');
+}
+
+/** 把「fetch failed」还原成人能读的样子：带上 cause 的码。 */
+function describeFetchError(err) {
+  const code = causeCode(err);
+  const text = String(err?.message ?? err);
+  return code ? `${text} (${code})` : text;
+}
+
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/**
+ * 下载 CDN 内容，网络类失败重试一次。
+ *
+ * 为什么重试：代理/VPN 抖动、keep-alive 连接被对端掐断时，单次 fetch 直接失败，
+ * 而几秒后同一个 URL 往往已经正常（实测：失败那条链接复测 1 秒就下完了）。
+ * 只重试 fetch 层错误——HTTP 4xx/5xx 与「太大」不重试，那是确定性的。
+ * 首次超时 30 秒，重试用更短的 15 秒，避免一次收多张图时拖太久。
+ */
+async function fetchWithRetry(url, { fetchImpl, timeoutMs, log, redirect }) {
+  const plan = [timeoutMs, Math.min(15000, timeoutMs)];
+  let last;
+  for (let index = 0; index < plan.length; index += 1) {
+    try {
+      // redirect: 'error' —— 不让 CDN 把我们引到别处（下载地址来自对端下发数据）
+      return await fetchImpl(url, {
+        method: 'GET',
+        ...(redirect ? { redirect } : {}),
+        signal: AbortSignal.timeout(plan[index]),
+      });
+    } catch (err) {
+      last = err;
+      if (index === plan.length - 1) break;
+      log?.debug?.('clawbridge: 媒体下载失败，1 秒后重试', { code: causeCode(err) });
+      await sleep(800);
+    }
+  }
+  throw mediaError('download-failed', `下载失败：${describeFetchError(last)}`, last);
+}
+
+/** 判断主机名是否指向内网/本机（SSRF 兜底）。 */
+function isPrivateHost(host) {
+  const name = String(host ?? '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!name) return true;
+  if (name === 'localhost' || name.endsWith('.localhost') || name.endsWith('.local')) return true;
+  // IPv4
+  const v4 = name.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    return false;
+  }
+  // IPv6 本机/链路本地/唯一本地
+  if (name === '::1' || name.startsWith('fe80:') || name.startsWith('fc') || name.startsWith('fd')) return true;
+  return false;
+}
+
 /** 由引用拼出下载地址：优先 full_url，其次按 encrypt_query_param 自拼。 */
 export function downloadUrlOf(ref) {
   const url = String(ref?.url ?? '').trim();
@@ -110,23 +173,27 @@ export async function downloadMedia(ref, {
   fetchImpl = globalThis.fetch,
   maxBytes = DEFAULT_MAX_BYTES,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  log = null,
 } = {}) {
   const url = downloadUrlOf(ref);
   if (!url) throw mediaError('no-url', '媒体引用里既没有 full_url 也没有 encrypt_query_param');
-
-  let response;
+  // 地址来自对端给的下发数据：只认 https，且不让它把我们带去内网/回环地址——
+  // 否则对方只要塞一个 http://127.0.0.1:port/… 就能让插件替他发请求、把响应落盘。
+  let parsed = null;
   try {
-    response = await fetchImpl(url, {
-      method: 'GET',
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (err) {
-    throw mediaError('download-failed', `下载失败：${err?.message ?? err}`, err);
+    parsed = new URL(url);
+  } catch {
+    throw mediaError('bad-url', '媒体地址不是合法 URL');
   }
+  if (parsed.protocol !== 'https:') throw mediaError('bad-url', `媒体地址必须是 https（收到 ${parsed.protocol}）`);
+  if (isPrivateHost(parsed.hostname)) throw mediaError('bad-url', `媒体地址指向内网：${parsed.hostname}`);
+
+  const response = await fetchWithRetry(url, { fetchImpl, timeoutMs, log, redirect: 'error' });
 
   if (!response.ok) {
-    const detail = (await response.text().catch(() => '')).slice(0, 200);
-    throw mediaError('http', `下载返回 HTTP ${response.status}${detail ? `：${detail}` : ''}`);
+    // 不回显响应体：它是未信任内容，会顺着错误信息进日志、甚至进模型上下文
+    await response.text().catch(() => '');
+    throw mediaError('http', `下载返回 HTTP ${response.status}`);
   }
 
   const declared = Number(response.headers.get('content-length'));

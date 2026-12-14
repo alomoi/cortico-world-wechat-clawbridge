@@ -121,7 +121,9 @@ async function request({
       status: response.status,
     });
   }
-  if (!raw) return {};
+  // 200 + 空 body（网关截断、代理 204）以前会被当成 `{}` 一路走到「发送成功」记账。
+  // 正常响应一定带 ret，所以这里直接判失败，让调用方走错误分支。
+  if (!raw) throw new ILinkError(`${method} ${where} returned an empty body`, { stage: 'empty-response' });
   try {
     return JSON.parse(quoteBigIds(raw));
   } catch {
@@ -198,7 +200,8 @@ export async function getUpdates({
       fetchImpl,
     });
   } catch (err) {
-    if (isAbort(err)) return { ret: 0, msgs: [], get_updates_buf: syncBuf };
+    // 超时/外部取消不是「收到了空消息」：带上 timedOut，让驱动别把灯点亮
+    if (isAbort(err)) return { ret: 0, msgs: [], get_updates_buf: syncBuf, timedOut: true };
     throw err;
   }
 }

@@ -176,7 +176,7 @@ export class MediaRefStore {
  *
  * 下载规则：
  *   - 图片：按 `download` 开关，下载后按文件头识别扩展名落 `blobs/`；
- *   - 文件：**还要总开关 `fileTransfer`**，落 `blobs/` 且保留（消毒后的）原文件名；
+ *   - 文件：**还要 `fileReceive` 打开**，落 `blobs/` 且保留（消毒后的）原文件名；
  *   - 视频：与文件同一条路（同一开关、同一上限），落 `blobs/` 并按容器头命名
  *     `wx-video.<mp4|webm|avi|flv|bin>`；**不抽帧、不解析**，只给路径；
  *   - 以上三者都不带 `bytes` 字段（除图片有意附带），所以不会被动送进模型。
@@ -194,7 +194,7 @@ export async function captureMediaItems({
   fetchImpl = globalThis.fetch,
   maxBytes,
   maxFileBytes = maxBytes,
-  fileTransfer = false,
+  fileReceive = true,
   log = null,
   download = true,
 }) {
@@ -218,7 +218,7 @@ export async function captureMediaItems({
 
     if (ref.kind === 'image') {
       try {
-        const result = await downloadMedia(record, { fetchImpl, maxBytes });
+        const result = await downloadMedia(record, { fetchImpl, maxBytes, log });
         if (!result.mime || !result.ext) {
           throw Object.assign(new Error('无法识别的图片格式'), { code: 'unsupported' });
         }
@@ -236,8 +236,11 @@ export async function captureMediaItems({
         log?.warn?.('clawbot: 图片下载失败', {
           key: ref.key,
           code: err?.code ?? '',
+          cause: String(err?.cause?.code ?? ''),
           error: String(err?.message ?? err),
         });
+        // 让正文说清楚为什么看不到图，而不是只留一个干巴巴的 [图片]
+        attachments.set(index, { skipped: 'failed', reason: String(err?.code ?? 'failed') });
       }
       continue;
     }
@@ -250,7 +253,7 @@ export async function captureMediaItems({
     const rawName = isVideo ? 'wx-video' : sanitizeFileName(ref.name || 'file');
     const skipBase = isVideo ? { skipped: 'disabled', video: true, playtime } : { skipped: 'disabled', name: rawName };
 
-    if (!fileTransfer) {
+    if (!fileReceive) {
       attachments.set(index, skipBase);
       continue;
     }

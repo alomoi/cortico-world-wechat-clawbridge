@@ -1,0 +1,79 @@
+/*
+ * 设置面板的样式补丁。
+ *
+ * 全限定在 .clawbridge-panel 里，不碰宿主其它地方。三件事：
+ *   1. 字号放大——宿主给 .fieldlabel 只有 10.5px 并强制大写，中文挤成一片；
+ *   2. 输入框给回边框和浅底，不然「灰底无框」根本看不出哪里能打字；
+ *   3. 字段改成「标签在上、控件在下」，长说明独占一行。
+ * 颜色一律走宿主变量（--ink / --ink-soft / --line / --sheet），深浅主题自动跟随。
+ */
+
+.clawbridge-panel {
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+/* 标签：回到正常小标题写法 */
+.clawbridge-panel .fieldrow .fieldlabel {
+  font-size: 13.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-soft);
+  margin-bottom: 5px;
+}
+
+/* 标签与控件竖排，长说明不跟控件抢一行 */
+.clawbridge-panel .fieldrow {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+/* 自建的输入框与下拉：给回边框和底色 */
+.clawbridge-panel .cb-input {
+  font-size: 14px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--sheet, #fff);
+  color: var(--ink, inherit);
+  outline: none;
+  transition: border-color .15s;
+}
+
+.clawbridge-panel .cb-input:focus {
+  border-color: var(--accent, #3b82f6);
+}
+
+/* 宿主自己画的小控件也放大一点 */
+.clawbridge-panel input.field,
+.clawbridge-panel select.field {
+  font-size: 14px;
+  padding: 8px 11px;
+}
+
+/* 灰字说明 */
+.clawbridge-panel .cb-hint {
+  font-size: 12.5px;
+  line-height: 1.55;
+  /* 说明里允许用 \n 分段（引用索引、表情别名都这么写） */
+  white-space: pre-line;
+  color: var(--ink-soft);
+  opacity: .9;
+}
+
+.clawbridge-panel .kvtable {
+  font-size: 14px;
+}
+
+.clawbridge-panel .kvtable td {
+  padding: 7px 2px;
+}
+
+.clawbridge-panel .btn {
+  font-size: 13.5px;
+}
+
+.clawbridge-panel .msgline {
+  font-size: 13px;
+}
