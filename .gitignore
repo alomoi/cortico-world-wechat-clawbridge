@@ -11,12 +11,14 @@ build-offline/
 /legacy/
 /misc/
 
-# 不外发的内部资料
-docs/fish-handoff.md
-docs/coopanion-plugin-guide.md
-docs/milestones.md
-docs/clawbot-plan.md
-docs/publish.md
+# 内部资料一律不外发：docs/ 采用白名单，只放行下面这三个用户向文档。
+# 规划（roadmap）、语料（pacing-corpus）、发布记录（publish/release）、
+# 探针（voice-send-probe）、交接信（fish-handoff/milestones）、
+# 文案清单（copy-zh*）都留在本机，别让 `git add -A` 顺手带走。
+docs/*
+!docs/stickers.md
+!docs/emoji-map.md
+!docs/emoji-wechat-map.md
 
 # 系统与编辑器
 Thumbs.db

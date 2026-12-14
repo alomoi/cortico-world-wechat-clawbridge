@@ -1,6 +1,8 @@
 node_modules/
 build-offline/
 *.tgz
+# 内部小工具：导出中文文案清单用，依赖本机未公开的 docs/copy-zh.md
+tools/dump-copy.mjs
 .DS_Store
 Thumbs.db
 *.log
