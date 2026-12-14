@@ -1,6 +1,6 @@
 {
   "name": "cortico-world-wechat-clawbridge",
-  "version": "1.9.3",
+  "version": "1.9.4",
   "type": "module",
   "description": "把微信接到桌宠身上：在微信里和它聊天，它能\"听\"语音、能看图片、能发表情包、能收发文件。",
   "license": "MIT",
@@ -46,7 +46,8 @@
     "CHANGELOG.md",
     "README.md",
     "LICENSE",
-    "icon.png"
+    "icon.png",
+    "screenshots"
   ],
   "scripts": {
     "describe": "node tools/describe.mjs"
@@ -79,7 +80,15 @@
         "description": "Put your desktop pet on WeChat: chat with it from your phone — it hears your voice notes, sees your photos, sends stickers, and swaps files.\n\n- **Actually sees images**: download → decrypt → downscale to a 768px long edge before the model (≈65% fewer image tokens); the original stays on disk. \n- **Hears voice notes**: uses WeChat's own transcription, no extra ASR pass.\n- **Talks like a person**: one line = one bubble, with pacing between bubbles (2s default, scaled by length, ±30% jitter) and a separate 0.4s \"reaction\" pause before the first; the typing indicator stays on until the last bubble.\n- **Three ways to send a picture**: the image you sent last turn (context handle), an image inside the pet's own workspace (only the workspace and the sticker folder are allowed; everything else is refused), or `sticker:name`.\n- **Quotes are restored**: WeChat sends only a message id, never the text — the plugin keeps a local index (can be turned off) so the pet knows which line you replied to.\n- **Attachments wait for your sentence**: an image/file alone is held for 15s so your follow-up text arrives together, saving a model wake-up; text releases it immediately.\n- **Files are readable and sendable back**: received files/videos move into the pet's own workspace, ready to open and to send back.\n- **Cheap on tokens**: events slimmed by 81–96%; media credentials never enter the context.\n\nSix settings tabs, saved and applied instantly. No telemetry; it only writes its own data directory."
       }
     },
-    "icon": "icon.png"
+    "icon": "icon.png",
+    "screenshots": [
+      "screenshots/01.jpg",
+      "screenshots/02.jpg",
+      "screenshots/03.jpg",
+      "screenshots/04.jpg",
+      "screenshots/05.jpg",
+      "screenshots/06.jpg"
+    ]
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

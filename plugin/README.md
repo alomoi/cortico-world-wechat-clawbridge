@@ -25,7 +25,7 @@
 
 | 消息节奏 | 微信表情 | 在微信里 |
 |---|---|---|
-| ![]( https://raw.githubusercontent.com/alomoi/cortico-world-wechat-clawbridge/main/screenshots/02.jpg ) | ![]( https://raw.githubusercontent.com/alomoi/cortico-world-wechat-clawbridge/main/screenshots/04.jpg ) | ![]( https://raw.githubusercontent.com/alomoi/cortico-world-wechat-clawbridge/main/screenshots/06.jpg ) |
+| ![]( https://raw.githubusercontent.com/alomoi/cortico-world-wechat-clawbridge/main/plugin/screenshots/02.jpg ) | ![]( https://raw.githubusercontent.com/alomoi/cortico-world-wechat-clawbridge/main/plugin/screenshots/04.jpg ) | ![]( https://raw.githubusercontent.com/alomoi/cortico-world-wechat-clawbridge/main/plugin/screenshots/06.jpg ) |
 
 >[!TIP]
 >截图为 Coopanion 里的插件面板与手机微信的实际对话。

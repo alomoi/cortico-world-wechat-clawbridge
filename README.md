@@ -23,9 +23,9 @@
 
 | 绑定 | 消息节奏 | 附件处理 |
 |---|---|---|
-| ![](screenshots/01.jpg) | ![](screenshots/02.jpg) | ![](screenshots/03.jpg) |
+| ![](plugin/screenshots/01.jpg) | ![](plugin/screenshots/02.jpg) | ![](plugin/screenshots/03.jpg) |
 | **微信表情** | **自动表情包** | **在微信里** |
-| ![](screenshots/04.jpg) | ![](screenshots/05.jpg) | ![](screenshots/06.jpg) |
+| ![](plugin/screenshots/04.jpg) | ![](plugin/screenshots/05.jpg) | ![](plugin/screenshots/06.jpg) |
 
 ## 安装
 

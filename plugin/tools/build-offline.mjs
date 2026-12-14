@@ -9,7 +9,7 @@
  * 注意：`webUiClient` 保持为 `src/webui/client.js`（由 WebUI 单独加载，不参与 bundle），
  * 所以包里要保留这个文件。
  */
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -55,6 +55,8 @@ await build({
 // 2) 附属文件（ENV_PROMPT 必须与 bundle 同目录：代码用 import.meta.url 定位）
 await copyFile(join(ROOT, 'src', 'ENV_PROMPT.md'), join(STAGE, 'dist', 'ENV_PROMPT.md'));
 await copyFile(join(ROOT, 'src', 'webui', 'client.js'), join(STAGE, 'src', 'webui', 'client.js'));
+// 截图也要带上：package.json 的 cortico.screenshots 指着它们，缺了市场卡片会显示裂图
+await cp(join(ROOT, 'screenshots'), join(STAGE, 'screenshots'), { recursive: true }).catch(() => {});
 for (const f of ['describe.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'icon.png']) {
   try {
     await copyFile(join(ROOT, f), join(STAGE, f));
@@ -68,7 +70,7 @@ const offlinePkg = {
   ...pkg,
   main: './dist/index.js',
   exports: { '.': './dist/index.js' },
-  files: ['dist', 'src/webui', 'describe.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'icon.png'],
+  files: ['dist', 'src/webui', 'describe.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'icon.png', 'screenshots'],
   dependencies: {},
   devDependencies: undefined,
   scripts: undefined,
